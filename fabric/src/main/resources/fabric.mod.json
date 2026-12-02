@@ -8,12 +8,15 @@
         "${mod_author}"
     ],
     "license": "${license}",
-    "environment": "*",
+    "environment": "client",
     "entrypoints": {
-        "main": [
+        "client": [
             "${group}.FabricModIsometricView"
         ]
     },
+    "mixins": [
+        "isometricvues.fabric.mixins.json"
+    ],
     "depends": {
         "fabricloader": ">=${fabric_loader_version}",
         "fabric-api": "*",
