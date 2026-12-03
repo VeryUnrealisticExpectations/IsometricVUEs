@@ -55,6 +55,15 @@ public class IsometricCamera {
         return isActive() && client.player != null && client.getCameraEntity() == client.player;
     }
 
+    public static Vec3 getSoundListenerPosition(Minecraft client, Camera camera) {
+        LocalPlayer player = client.player;
+        if (controlsPlayerLook(client) && camera.getEntity() == player && !client.gameRenderer.isPanoramicMode()) {
+            return player.getEyePosition(camera.getPartialTickTime());
+        }
+
+        return camera.getPosition();
+    }
+
     public static boolean controlsPlayerMovement(Entity entity) {
         return isActive() && entity instanceof LocalPlayer && Minecraft.getInstance().getCameraEntity() == entity;
     }

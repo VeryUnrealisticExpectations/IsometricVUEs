@@ -3,6 +3,7 @@
     "package": "dev.veryue.isometricview.mixin",
     "compatibilityLevel": "JAVA_21",
     "client": [
+        "ClientLevelMixin",
         "EntityMovementMixin",
         "EntityRendererMixin",
         "GameRendererMixin",
@@ -10,7 +11,8 @@
         "LivingEntityMovementMixin",
         "LocalPlayerMovementMixin",
         "MouseHandlerMixin",
-        "PlayerMovementMixin"
+        "PlayerMovementMixin",
+        "SoundEngineMixin"
     ],
     "injectors": {
         "defaultRequire": 1
