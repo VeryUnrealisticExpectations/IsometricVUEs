@@ -6,6 +6,7 @@
         "EntityMovementMixin",
         "EntityRendererMixin",
         "GameRendererMixin",
+        "LevelRendererMixin",
         "LivingEntityMovementMixin",
         "LocalPlayerMovementMixin",
         "MouseHandlerMixin",

@@ -44,6 +44,8 @@ public class IsometricCamera {
     private static WeakReference<ClientLevel> renderedLevel = new WeakReference<>(null);
     private static Vec3 renderedCameraPosition;
     private static Matrix4f clipToCameraRelative;
+    private static BlockHitResult cursorBlockTarget;
+    private static WeakReference<Entity> cursorEntityTarget = new WeakReference<>(null);
 
     public static boolean isActive() {
         return previousCameraType != null;
@@ -139,6 +141,8 @@ public class IsometricCamera {
     }
 
     public static HitResult aimAtCursor(Minecraft client, float partialTick) {
+        cursorBlockTarget = null;
+        cursorEntityTarget.clear();
         LocalPlayer player = client.player;
         if (player == null || client.level == null || client.level != renderedLevel.get() || client.screen != null
                 || client.getOverlay() != null || !client.isWindowActive()) {
@@ -165,8 +169,31 @@ public class IsometricCamera {
         Vec3 start = renderedCameraPosition.add(near.x, near.y, near.z);
         Vec3 end = renderedCameraPosition.add(far.x, far.y, far.z);
         HitResult target = trace(client.level, player, start, end, partialTick);
+        if (target instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK) {
+            cursorBlockTarget = block;
+        } else if (target instanceof EntityHitResult entity) {
+            cursorEntityTarget = new WeakReference<>(entity.getEntity());
+        }
         lookAt(player, target.getLocation().subtract(player.getEyePosition(partialTick)));
         return target;
+    }
+
+    public static BlockHitResult getCursorBlockTarget(Minecraft client) {
+        return hasCursorOutlineView(client) ? cursorBlockTarget : null;
+    }
+
+    public static boolean isCursorEntity(Minecraft client, Entity entity) {
+        Entity target = cursorEntityTarget.get();
+        return target != null && target.is(entity) && hasCursorOutlineView(client);
+    }
+
+    private static boolean hasCursorOutlineView(Minecraft client) {
+        return controlsPlayerLook(client) && renderedLevel.get() == client.level && !client.gameRenderer.isPanoramicMode();
+    }
+
+    public static boolean isSameBlock(BlockHitResult block, HitResult hit) {
+        return hit instanceof BlockHitResult other && other.getType() == HitResult.Type.BLOCK
+                && block.getBlockPos().equals(other.getBlockPos());
     }
 
     public static HitResult keepCursorTarget(Player player, HitResult target, HitResult playerHit) {
@@ -175,9 +202,8 @@ public class IsometricCamera {
             return playerHit;
         }
         if (target != null && target.getType() == playerHit.getType()) {
-            if (target instanceof BlockHitResult block && playerHit instanceof BlockHitResult reachableBlock
-                    && block.getBlockPos().equals(reachableBlock.getBlockPos())) {
-                return reachableBlock;
+            if (target instanceof BlockHitResult block && isSameBlock(block, playerHit)) {
+                return playerHit;
             }
             if (target instanceof EntityHitResult entity && playerHit instanceof EntityHitResult reachableEntity
                     && entity.getEntity() == reachableEntity.getEntity()) {

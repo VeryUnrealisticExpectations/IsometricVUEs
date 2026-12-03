@@ -23,16 +23,12 @@ public abstract class GameRendererMixin {
 
     @Shadow @Final private Minecraft minecraft;
     @Shadow private boolean panoramicMode;
+    @Shadow private boolean renderBlockOutline;
 
     @Shadow public abstract void pick(float partialTick);
 
     @Shadow
     private HitResult pick(Entity entity, double blockReach, double entityReach, float partialTick) {
-        throw new AssertionError();
-    }
-
-    @Shadow
-    private boolean shouldRenderBlockOutline() {
         throw new AssertionError();
     }
 
@@ -72,7 +68,7 @@ public abstract class GameRendererMixin {
             IsometricCamera.captureView(minecraft.level, args.get(2), args.get(5), args.get(6));
             DeltaTracker deltaTracker = args.get(0);
             pick(deltaTracker.getGameTimeDeltaPartialTick(true));
-            args.set(1, shouldRenderBlockOutline());
+            args.set(1, renderBlockOutline && !minecraft.options.hideGui);
         }
     }
 
