@@ -1,8 +1,28 @@
 package dev.veryue.isometricview;
 
+import com.mojang.blaze3d.platform.Window;
+import java.lang.ref.WeakReference;
+import java.util.Optional;
+import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 public class IsometricCamera {
@@ -11,12 +31,39 @@ public class IsometricCamera {
             "key.isometricvues.toggle_view", GLFW.GLFW_KEY_J, "key.categories.isometricvues"
     );
     public static final float YAW = 45.0F;
-    public static final float PITCH = 35.264F;
+    public static final float PITCH = 55.0F;
+    public static final float DISTANCE = 20.0F;
+    // todo; make configurable later
+    // todo; fov ANd distance and maybe vertical offset
+    public static final double VERTICAL_FOV = 35.0;
+    public static final float VERTICAL_OFFSET = 0.18F;
 
     private static CameraType previousCameraType;
+    private static WeakReference<ClientLevel> renderedLevel = new WeakReference<>(null);
+    private static Vec3 renderedCameraPosition;
+    private static Matrix4f clipToCameraRelative;
 
     public static boolean isActive() {
         return previousCameraType != null;
+    }
+
+    public static boolean controlsPlayerLook(Minecraft client) {
+        return isActive() && client.player != null && client.getCameraEntity() == client.player;
+    }
+
+    public static boolean shouldRenderEntity(Entity entity, double cameraX, double cameraY, double cameraZ) {
+        if (entity.shouldRender(cameraX, cameraY, cameraZ)) {
+            return true;
+        }
+
+        Minecraft client = Minecraft.getInstance();
+        if (!controlsPlayerLook(client)) {
+            return false;
+        }
+
+        // Small entities close to the player can be outside their render distance from the detached camera.
+        LocalPlayer player = client.player;
+        return entity.shouldRender(player.getX(), player.getEyeY(), player.getZ());
     }
 
     public static void handleInput(Minecraft client) {
@@ -47,10 +94,115 @@ public class IsometricCamera {
             nextCameraType = CameraType.THIRD_PERSON_BACK;
         }
 
+        renderedLevel.clear();
         client.options.setCameraType(nextCameraType);
         if (currentCameraType.isFirstPerson() != nextCameraType.isFirstPerson()) {
             client.gameRenderer.checkEntityPostEffect(nextCameraType.isFirstPerson() ? client.getCameraEntity() : null);
         }
         client.levelRenderer.needsUpdate();
+    }
+
+    public static void captureView(ClientLevel level, Camera camera, Matrix4fc view, Matrix4fc projection) {
+        // Input ticks reuse the world projection currently visible to the player.
+        if (renderedLevel.get() != level) {
+            renderedLevel = new WeakReference<>(level);
+        }
+        renderedCameraPosition = camera.getPosition();
+        clipToCameraRelative = new Matrix4f(projection).mul(view).invert();
+    }
+
+    public static HitResult aimAtCursor(Minecraft client, float partialTick) {
+        LocalPlayer player = client.player;
+        if (player == null || client.level == null || client.level != renderedLevel.get() || client.screen != null
+                || client.getOverlay() != null || !client.isWindowActive()) {
+            return null;
+        }
+
+        Window window = client.getWindow();
+        int width = window.getScreenWidth();
+        int height = window.getScreenHeight();
+        double x = client.mouseHandler.xpos();
+        double y = client.mouseHandler.ypos();
+        if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height) {
+            return null;
+        }
+
+        float cursorX = (float)(2.0 * x / width - 1.0);
+        float cursorY = (float)(1.0 - 2.0 * y / height);
+        Vector3f near = clipToCameraRelative.transformProject(cursorX, cursorY, -1.0F, new Vector3f());
+        Vector3f far = clipToCameraRelative.transformProject(cursorX, cursorY, 1.0F, new Vector3f());
+        if (!near.isFinite() || !far.isFinite()) {
+            return null;
+        }
+
+        Vec3 start = renderedCameraPosition.add(near.x, near.y, near.z);
+        Vec3 end = renderedCameraPosition.add(far.x, far.y, far.z);
+        HitResult target = trace(client.level, player, start, end, partialTick);
+        lookAt(player, target.getLocation().subtract(player.getEyePosition(partialTick)));
+        return target;
+    }
+
+    public static HitResult keepCursorTarget(Player player, HitResult target, HitResult playerHit) {
+        // The eye ray enforces reach and line of sight. An intervening target must not replace the cursor target.
+        if (playerHit.getType() == HitResult.Type.MISS) {
+            return playerHit;
+        }
+        if (target != null && target.getType() == playerHit.getType()) {
+            if (target instanceof BlockHitResult block && playerHit instanceof BlockHitResult reachableBlock
+                    && block.getBlockPos().equals(reachableBlock.getBlockPos())) {
+                return reachableBlock;
+            }
+            if (target instanceof EntityHitResult entity && playerHit instanceof EntityHitResult reachableEntity
+                    && entity.getEntity() == reachableEntity.getEntity()) {
+                return reachableEntity;
+            }
+        }
+        Vec3 location = playerHit.getLocation();
+        return BlockHitResult.miss(location, player.getDirection(), BlockPos.containing(location));
+    }
+
+    private static HitResult trace(Level level, Player player, Vec3 start, Vec3 end, float partialTick) {
+        BlockHitResult block = level.clip(new ClipContext(start, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.ANY, player));
+        Vec3 blockHit = block.getLocation();
+        HitResult closestHit = block;
+        double closestDistance = start.distanceToSqr(blockHit);
+        AABB searchBounds = new AABB(start, blockHit).inflate(1.0);
+        for (Entity entity : level.getEntities(player, searchBounds, candidate ->
+                !candidate.isSpectator() && !candidate.isInvisibleTo(player))) {
+            AABB bounds = entity.getBoundingBox().move(
+                    Mth.lerp(partialTick, entity.xOld, entity.getX()) - entity.getX(),
+                    Mth.lerp(partialTick, entity.yOld, entity.getY()) - entity.getY(),
+                    Mth.lerp(partialTick, entity.zOld, entity.getZ()) - entity.getZ()
+            );
+            if (bounds.contains(start)) {
+                return new EntityHitResult(entity, start);
+            }
+
+            Optional<Vec3> entityHit = bounds.clip(start, blockHit);
+            if (entityHit.isPresent()) {
+                Vec3 hit = entityHit.get();
+                double distance = start.distanceToSqr(hit);
+                if (distance < closestDistance) {
+                    closestHit = new EntityHitResult(entity, hit);
+                    closestDistance = distance;
+                }
+            }
+        }
+        return closestHit;
+    }
+
+    private static void lookAt(LocalPlayer player, Vec3 direction) {
+        if (direction.lengthSqr() < 1.0E-6) {
+            return;
+        }
+
+        float yaw = (float)Math.toDegrees(Math.atan2(-direction.x, direction.z));
+        float pitch = (float)Math.toDegrees(Math.atan2(-direction.y, direction.horizontalDistance()));
+        player.setYRot(yaw);
+        player.setXRot(pitch);
+        player.setYHeadRot(yaw);
+        player.yRotO = yaw;
+        player.xRotO = pitch;
+        player.yHeadRotO = yaw;
     }
 }

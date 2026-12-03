@@ -15,6 +15,7 @@
         ]
     },
     "mixins": [
+        "isometricvues.mixins.json",
         "isometricvues.fabric.mixins.json"
     ],
     "depends": {

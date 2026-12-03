@@ -4,6 +4,7 @@ import dev.veryue.isometricview.IsometricCamera;
 import net.minecraft.client.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
@@ -18,5 +19,13 @@ public abstract class CameraMixin {
         if (IsometricCamera.isActive()) {
             angles.setAll(IsometricCamera.YAW, IsometricCamera.PITCH);
         }
+    }
+
+    @ModifyArg(
+            method = "setup",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F")
+    )
+    private float isometricvues$setCameraDistance(float distance) {
+        return IsometricCamera.isActive() ? distance * (IsometricCamera.DISTANCE / 4.0F) : distance;
     }
 }
