@@ -8,6 +8,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -19,6 +20,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -31,7 +33,7 @@ public class IsometricCamera {
             "key.isometricvues.toggle_view", GLFW.GLFW_KEY_J, "key.categories.isometricvues"
     );
     public static final float YAW = 45.0F;
-    public static final float PITCH = 55.0F;
+    public static final float PITCH = 45.0F;
     public static final float DISTANCE = 20.0F;
     // todo; make configurable later
     // todo; fov ANd distance and maybe vertical offset
@@ -49,6 +51,31 @@ public class IsometricCamera {
 
     public static boolean controlsPlayerLook(Minecraft client) {
         return isActive() && client.player != null && client.getCameraEntity() == client.player;
+    }
+
+    public static boolean controlsPlayerMovement(Entity entity) {
+        return isActive() && entity instanceof LocalPlayer && Minecraft.getInstance().getCameraEntity() == entity;
+    }
+
+    public static float movementYaw(Entity entity, float yaw) {
+        return controlsPlayerMovement(entity) ? YAW : yaw;
+    }
+
+    public static boolean canSprintInAnyDirection(LocalPlayer player) {
+        return controlsPlayerMovement(player) && !player.isPassenger();
+    }
+
+    public static float sprintImpulse(Input input) {
+        return Math.max(Math.abs(input.leftImpulse), Math.abs(input.forwardImpulse));
+    }
+
+    public static float sprintJumpYaw(Entity entity) {
+        if (entity instanceof LocalPlayer player && canSprintInAnyDirection(player)) {
+            Vec2 input = player.input.getMoveVector();
+            return YAW - (float)Math.toDegrees(Math.atan2(input.x, input.y));
+        }
+
+        return entity.getYRot();
     }
 
     public static boolean shouldRenderEntity(Entity entity, double cameraX, double cameraY, double cameraZ) {
