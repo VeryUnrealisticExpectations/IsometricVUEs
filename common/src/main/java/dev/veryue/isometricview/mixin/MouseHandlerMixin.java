@@ -54,4 +54,12 @@ public abstract class MouseHandlerMixin {
             callback.cancel();
         }
     }
+
+    // Intercept before vanilla accumulates fractional scrolls for the hotbar.
+    @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
+    private void isometricvues$zoomCamera(long window, double horizontal, double vertical, CallbackInfo callback) {
+        if (window == minecraft.getWindow().getWindow() && IsometricCamera.scrollZoom(minecraft, vertical)) {
+            callback.cancel();
+        }
+    }
 }

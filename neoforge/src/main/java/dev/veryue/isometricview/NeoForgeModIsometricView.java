@@ -28,8 +28,8 @@ public class NeoForgeModIsometricView extends ModIsometricView {
 
     private void setCameraAngle(ViewportEvent.ComputeCameraAngles event) {
         if (IsometricCamera.isActive()) {
-            event.setYaw(IsometricCamera.updateCameraYaw());
-            event.setPitch(IsometricCamera.PITCH);
+            event.setYaw(IsometricCamera.updateCamera());
+            event.setPitch(IsometricCamera.pitch());
         }
     }
 

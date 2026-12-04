@@ -17,7 +17,7 @@ public abstract class CameraMixin {
     )
     private void isometricvues$setCameraAngle(Args angles) {
         if (IsometricCamera.isActive()) {
-            angles.setAll(IsometricCamera.updateCameraYaw(), IsometricCamera.PITCH);
+            angles.setAll(IsometricCamera.updateCamera(), IsometricCamera.pitch());
         }
     }
 

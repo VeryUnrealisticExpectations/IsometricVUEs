@@ -1,5 +1,6 @@
 package dev.veryue.isometricview;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import dev.veryue.isometricview.config.IsometricConfig;
 import java.lang.ref.WeakReference;
@@ -9,6 +10,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
@@ -41,10 +43,10 @@ public class IsometricCamera {
     public static final KeyMapping ROTATE_RIGHT_KEY = new KeyMapping(
             "key.isometricvues.rotate_right", GLFW.GLFW_KEY_RIGHT, KEY_CATEGORY
     );
-    public static final float PITCH = 45.0F;
     public static final float VERTICAL_OFFSET = 0.18F;
 
     private static final CameraOrbit ORBIT = new CameraOrbit();
+    private static final CameraZoom ZOOM = new CameraZoom();
     private static CameraType previousCameraType;
     private static boolean rotateLeftWasDown;
     private static boolean rotateRightWasDown;
@@ -58,8 +60,10 @@ public class IsometricCamera {
         return previousCameraType != null;
     }
 
-    public static float updateCameraYaw() {
-        return ORBIT.updateYaw(Util.getMillis());
+    public static float updateCamera() {
+        long now = Util.getMillis();
+        ZOOM.update(now);
+        return ORBIT.updateYaw(now);
     }
 
     public static double verticalFov() {
@@ -67,7 +71,40 @@ public class IsometricCamera {
     }
 
     public static float distance() {
-        return IsometricConfig.get().distance().get();
+        IsometricConfig config = IsometricConfig.get();
+        return ZOOM.distance(config.distance().get(), config.fullZoomDistance().get());
+    }
+
+    public static float pitch() {
+        return ZOOM.pitch();
+    }
+
+    public static float shoulderOffset() {
+        IsometricConfig config = IsometricConfig.get();
+        return ZOOM.shoulderOffset(config.distance().get(), config.fullZoomDistance().get());
+    }
+
+    public static boolean scrollZoom(Minecraft client, double amount) {
+        if (!controlsPlayerLook(client) || !client.isWindowActive() || client.screen != null
+                || client.getOverlay() != null || amount == 0.0 || !Double.isFinite(amount)
+                || !isZoomKeyDown(client.getWindow().getWindow())) {
+            return false;
+        }
+
+        ZOOM.scroll(amount, Util.getMillis());
+        return true;
+    }
+
+    private static boolean isZoomKeyDown(long window) {
+        IsometricConfig config = IsometricConfig.get();
+        if (config.usesDefaultZoomKey()) {
+            return Screen.hasShiftDown();
+        }
+        InputConstants.Key key = config.zoomKey();
+        if (key.getType() == InputConstants.Type.MOUSE) {
+            return GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
+        }
+        return InputConstants.isKeyDown(window, key.getValue());
     }
 
     public static boolean controlsPlayerLook(Minecraft client) {
@@ -177,6 +214,7 @@ public class IsometricCamera {
         }
 
         ORBIT.reset();
+        ZOOM.reset();
         renderedLevel.clear();
         client.options.setCameraType(nextCameraType);
         if (currentCameraType.isFirstPerson() != nextCameraType.isFirstPerson()) {
