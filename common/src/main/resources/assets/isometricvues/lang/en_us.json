@@ -3,6 +3,7 @@
     "key.isometricvues.toggle_view": "Toggle Isometric View",
     "key.isometricvues.rotate_left": "Rotate Camera Left",
     "key.isometricvues.rotate_right": "Rotate Camera Right",
+    "key.isometricvues.zoom": "Hold to Zoom with Scroll",
     "options.isometricvues.title": "IsometricView Config",
     "options.isometricvues.fov": "Field of View",
     "options.isometricvues.distance": "Camera Distance",
@@ -11,8 +12,6 @@
     "options.isometricvues.full_zoom_distance": "Fully Zoomed-In Distance",
     "options.isometricvues.full_zoom_distance.tooltip": "Auto scales with Camera Distance. Manual distances are capped at one block below Camera Distance.",
     "options.isometricvues.zoom_auto": "Auto",
-    "options.isometricvues.zoom_key": "Zoom Key",
-    "options.isometricvues.zoom_key.rebinding": "Press a key or mouse button",
-    "options.isometricvues.zoom_key.tooltip": "Hold this key while scrolling to zoom. Select to rebind. Escape cancels.",
-    "options.isometricvues.either_shift": "Either Shift"
+    "options.isometricvues.zoom_on_screens": "Zoom In on Menus",
+    "options.isometricvues.zoom_on_screens.tooltip": "Zoom in when opening a screen and restore your previous zoom when it closes. Chat keeps your current zoom."
 }

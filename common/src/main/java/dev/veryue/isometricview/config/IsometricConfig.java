@@ -2,22 +2,20 @@ package dev.veryue.isometricview.config;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.Properties;
+import dev.veryue.isometricview.IsometricCamera;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.*;
+import java.util.Properties;
 
 public class IsometricConfig {
 
@@ -25,11 +23,13 @@ public class IsometricConfig {
     private static final OptionInstance.IntRange FOV_RANGE = new OptionInstance.IntRange(20, 70);
     private static final OptionInstance.IntRange DISTANCE_RANGE = new OptionInstance.IntRange(8, 40);
     private static final OptionInstance.IntRange ZOOM_DISTANCE_RANGE = new OptionInstance.IntRange(0, DISTANCE_RANGE.maxInclusive() - 1);
-    private static final InputConstants.Key DEFAULT_ZOOM_KEY = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_LEFT_SHIFT);
+    private static final OptionInstance.IntRange CAMERA_ROTATION_RANGE = new OptionInstance.IntRange(0, 3);
     private static final String FOV_KEY = "fov";
     private static final String DISTANCE_KEY = "distance";
     private static final String FULL_ZOOM_DISTANCE_KEY = "fullZoomDistance";
-    private static final String ZOOM_KEY = "zoomKey";
+    private static final String ZOOM_ON_SCREENS_KEY = "zoomOnScreens";
+    private static final String CAMERA_ROTATION_KEY = "cameraQuarterTurns";
+    private static final String LEGACY_ZOOM_KEY = "zoomKey";
 
     private static IsometricConfig instance;
 
@@ -37,7 +37,9 @@ public class IsometricConfig {
     private final OptionInstance<Integer> fov;
     private final OptionInstance<Integer> distance;
     private final OptionInstance<Integer> fullZoomDistance;
-    private InputConstants.Key zoomKey;
+    private final OptionInstance<Boolean> zoomOnScreens;
+    private int cameraQuarterTurns;
+    private String legacyZoomKey;
     private boolean dirty;
 
     public IsometricConfig(Path file) {
@@ -71,7 +73,17 @@ public class IsometricConfig {
                 savedZoomDistance == 1 ? 2 : savedZoomDistance,
                 value -> markChanged()
         );
-        zoomKey = readZoomKey(properties);
+        zoomOnScreens = OptionInstance.createBoolean(
+                "options.isometricvues.zoom_on_screens",
+                OptionInstance.cachedConstantTooltip(Component.translatable("options.isometricvues.zoom_on_screens.tooltip")),
+                !"false".equalsIgnoreCase(properties.getProperty(ZOOM_ON_SCREENS_KEY, "true").strip()),
+                value -> {
+                    markChanged();
+                    IsometricCamera.requestScreenZoomUpdate();
+                }
+        );
+        cameraQuarterTurns = readInt(properties, CAMERA_ROTATION_KEY, 0, CAMERA_ROTATION_RANGE);
+        legacyZoomKey = properties.getProperty(LEGACY_ZOOM_KEY);
     }
 
     public static IsometricConfig get() {
@@ -80,6 +92,12 @@ public class IsometricConfig {
             instance = new IsometricConfig(directory.resolve("isometricvues.properties"));
         }
         return instance;
+    }
+
+    public static void saveIfLoaded() {
+        if (instance != null) {
+            instance.save();
+        }
     }
 
     public OptionInstance<Integer> fov() {
@@ -94,19 +112,40 @@ public class IsometricConfig {
         return fullZoomDistance;
     }
 
-    public InputConstants.Key zoomKey() {
-        return zoomKey;
+    public OptionInstance<Boolean> zoomOnScreens() {
+        return zoomOnScreens;
     }
 
-    public boolean usesDefaultZoomKey() {
-        return DEFAULT_ZOOM_KEY.equals(zoomKey);
+    public int cameraQuarterTurns() {
+        return cameraQuarterTurns;
     }
 
-    public void setZoomKey(InputConstants.Key key) {
-        if (!zoomKey.equals(key)) {
-            zoomKey = key;
+    public void setCameraRotation(int quarterTurns) {
+        int rotation = Math.floorMod(quarterTurns, CAMERA_ROTATION_RANGE.maxInclusive() + 1);
+        if (cameraQuarterTurns != rotation) {
+            cameraQuarterTurns = rotation;
             dirty = true;
         }
+    }
+
+    public void migrateZoomKey(Options options, KeyMapping mapping) {
+        if (legacyZoomKey == null) {
+            return;
+        }
+        if (mapping.isDefault()) {
+            try {
+                InputConstants.Key key = InputConstants.getKey(legacyZoomKey);
+                if (!key.equals(mapping.getDefaultKey())) {
+                    options.setKey(mapping, key);
+                    KeyMapping.resetMapping();
+                }
+            } catch (IllegalArgumentException exception) {
+                LOGGER.warn("Invalid IsometricVUEs zoom key: {}", legacyZoomKey);
+            }
+        }
+        legacyZoomKey = null;
+        dirty = true;
+        save();
     }
 
     public void save() {
@@ -118,7 +157,8 @@ public class IsometricConfig {
         properties.setProperty(FOV_KEY, fov.get().toString());
         properties.setProperty(DISTANCE_KEY, distance.get().toString());
         properties.setProperty(FULL_ZOOM_DISTANCE_KEY, fullZoomDistance.get().toString());
-        properties.setProperty(ZOOM_KEY, zoomKey.getName());
+        properties.setProperty(ZOOM_ON_SCREENS_KEY, zoomOnScreens.get().toString());
+        properties.setProperty(CAMERA_ROTATION_KEY, Integer.toString(cameraQuarterTurns));
         try {
             Files.createDirectories(file.getParent());
             Path temporaryFile = Files.createTempFile(file.getParent(), "isometricvues-", ".tmp");
@@ -171,22 +211,5 @@ public class IsometricConfig {
             }
         }
         return fallback;
-    }
-
-    private static InputConstants.Key readZoomKey(Properties properties) {
-        String name = properties.getProperty(ZOOM_KEY);
-        if (name != null) {
-            try {
-                InputConstants.Key key = InputConstants.getKey(name);
-                int value = key.getValue();
-                if ((key.getType() == InputConstants.Type.KEYSYM && value >= GLFW.GLFW_KEY_SPACE && value <= GLFW.GLFW_KEY_LAST)
-                        || (key.getType() == InputConstants.Type.MOUSE && value >= 0 && value <= GLFW.GLFW_MOUSE_BUTTON_LAST)) {
-                    return key;
-                }
-            } catch (IllegalArgumentException exception) {
-                LOGGER.warn("Invalid IsometricVUEs zoom key: {}", name);
-            }
-        }
-        return DEFAULT_ZOOM_KEY;
     }
 }

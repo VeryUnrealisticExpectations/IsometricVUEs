@@ -1,15 +1,13 @@
 package dev.veryue.isometricview;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import dev.veryue.isometricview.config.IsometricConfig;
-import java.lang.ref.WeakReference;
-import java.util.Optional;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.Input;
@@ -20,16 +18,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec2;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
+
+import java.lang.ref.WeakReference;
+import java.util.Optional;
 
 public class IsometricCamera {
 
@@ -43,6 +39,9 @@ public class IsometricCamera {
     public static final KeyMapping ROTATE_RIGHT_KEY = new KeyMapping(
             "key.isometricvues.rotate_right", GLFW.GLFW_KEY_RIGHT, KEY_CATEGORY
     );
+    public static final KeyMapping ZOOM_KEY = new KeyMapping(
+            "key.isometricvues.zoom", GLFW.GLFW_KEY_LEFT_SHIFT, KEY_CATEGORY
+    );
     public static final float VERTICAL_OFFSET = 0.18F;
 
     private static final CameraOrbit ORBIT = new CameraOrbit();
@@ -50,6 +49,9 @@ public class IsometricCamera {
     private static CameraType previousCameraType;
     private static boolean rotateLeftWasDown;
     private static boolean rotateRightWasDown;
+    private static boolean zoomKeyMigrated;
+    private static boolean screenZoomPending = true;
+    private static boolean menuWasOpen;
     private static WeakReference<ClientLevel> renderedLevel = new WeakReference<>(null);
     private static Vec3 renderedCameraPosition;
     private static Matrix4f clipToCameraRelative;
@@ -62,8 +64,20 @@ public class IsometricCamera {
 
     public static float updateCamera() {
         long now = Util.getMillis();
+        Minecraft client = Minecraft.getInstance();
+        Screen screen = client.screen;
+        boolean menuOpen = client.player != null && screen != null && !(screen instanceof ChatScreen);
+        if (screenZoomPending || menuWasOpen != menuOpen) {
+            screenZoomPending = false;
+            menuWasOpen = menuOpen;
+            ZOOM.setScreenZoom(menuOpen && IsometricConfig.get().zoomOnScreens().get(), now);
+        }
         ZOOM.update(now);
         return ORBIT.updateYaw(now);
+    }
+
+    public static void requestScreenZoomUpdate() {
+        screenZoomPending = true;
     }
 
     public static double verticalFov() {
@@ -87,24 +101,12 @@ public class IsometricCamera {
     public static boolean scrollZoom(Minecraft client, double amount) {
         if (!controlsPlayerLook(client) || !client.isWindowActive() || client.screen != null
                 || client.getOverlay() != null || amount == 0.0 || !Double.isFinite(amount)
-                || !isZoomKeyDown(client.getWindow().getWindow())) {
+                || !(ZOOM_KEY.isDown() || (ZOOM_KEY.isDefault() && Screen.hasShiftDown()))) {
             return false;
         }
 
         ZOOM.scroll(amount, Util.getMillis());
         return true;
-    }
-
-    private static boolean isZoomKeyDown(long window) {
-        IsometricConfig config = IsometricConfig.get();
-        if (config.usesDefaultZoomKey()) {
-            return Screen.hasShiftDown();
-        }
-        InputConstants.Key key = config.zoomKey();
-        if (key.getType() == InputConstants.Type.MOUSE) {
-            return GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
-        }
-        return InputConstants.isKeyDown(window, key.getValue());
     }
 
     public static boolean controlsPlayerLook(Minecraft client) {
@@ -165,6 +167,13 @@ public class IsometricCamera {
     }
 
     public static void handleInput(Minecraft client) {
+        if (!zoomKeyMigrated) {
+            IsometricConfig.get().migrateZoomKey(client.options, ZOOM_KEY);
+            zoomKeyMigrated = true;
+        }
+        while (ZOOM_KEY.consumeClick()) {
+            // Zoom only uses the held state when scrolling.
+        }
         if (client.player == null || client.screen != null || client.getOverlay() != null) {
             handleRotationInput(false);
             return;
@@ -184,14 +193,19 @@ public class IsometricCamera {
     }
 
     private static void handleRotationInput(boolean canRotate) {
-        if (consumeRotationPress(ROTATE_LEFT_KEY, rotateLeftWasDown) && canRotate) {
+        boolean rotateLeft = consumeRotationPress(ROTATE_LEFT_KEY, rotateLeftWasDown) && canRotate;
+        boolean rotateRight = consumeRotationPress(ROTATE_RIGHT_KEY, rotateRightWasDown) && canRotate;
+        if (rotateLeft) {
             ORBIT.queueTurn(true);
         }
-        if (consumeRotationPress(ROTATE_RIGHT_KEY, rotateRightWasDown) && canRotate) {
+        if (rotateRight) {
             ORBIT.queueTurn(false);
         }
         rotateLeftWasDown = ROTATE_LEFT_KEY.isDown();
         rotateRightWasDown = ROTATE_RIGHT_KEY.isDown();
+        if (rotateLeft || rotateRight) {
+            IsometricConfig.get().setCameraRotation(ORBIT.selectedQuarterTurns());
+        }
     }
 
     private static boolean consumeRotationPress(KeyMapping key, boolean wasDown) {
@@ -213,8 +227,9 @@ public class IsometricCamera {
             nextCameraType = CameraType.THIRD_PERSON_BACK;
         }
 
-        ORBIT.reset();
+        ORBIT.reset(IsometricConfig.get().cameraQuarterTurns());
         ZOOM.reset();
+        requestScreenZoomUpdate();
         renderedLevel.clear();
         client.options.setCameraType(nextCameraType);
         if (currentCameraType.isFirstPerson() != nextCameraType.isFirstPerson()) {

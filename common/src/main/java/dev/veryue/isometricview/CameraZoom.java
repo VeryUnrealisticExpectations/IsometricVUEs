@@ -15,10 +15,22 @@ public class CameraZoom {
     private float progress;
     private float start;
     private float target;
+    private float manualTarget;
+    private boolean screenZoom;
     private long startedAt;
 
     public void scroll(double amount, long now) {
-        float next = (float)Mth.clamp(target + amount * ZOOM_PER_SCROLL, 0.0, 1.0);
+        manualTarget = (float) Mth.clamp(manualTarget + amount * ZOOM_PER_SCROLL, 0.0, 1.0);
+        updateTarget(now);
+    }
+
+    public void setScreenZoom(boolean enabled, long now) {
+        screenZoom = enabled;
+        updateTarget(now);
+    }
+
+    private void updateTarget(long now) {
+        float next = screenZoom ? 1.0F : manualTarget;
         if (target == next) {
             return;
         }
@@ -51,6 +63,8 @@ public class CameraZoom {
     public void reset() {
         progress = 0.0F;
         target = 0.0F;
+        manualTarget = 0.0F;
+        screenZoom = false;
     }
 
     private static float closeDistance(float wideDistance, int configuredCloseDistance) {

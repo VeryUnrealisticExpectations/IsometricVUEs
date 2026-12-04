@@ -11,12 +11,19 @@ public class CameraOrbit {
 
     private final Queue<Integer> pendingTurns = new ArrayDeque<>();
     private int quarterTurns;
+    private int selectedQuarterTurns;
     private int turnDirection;
     private long turnStartedAt;
     private float yaw = INITIAL_YAW;
 
     public void queueTurn(boolean left) {
-        pendingTurns.add(left ? 1 : -1);
+        int direction = left ? 1 : -1;
+        pendingTurns.add(direction);
+        selectedQuarterTurns = Math.floorMod(selectedQuarterTurns + direction, 4);
+    }
+
+    public int selectedQuarterTurns() {
+        return selectedQuarterTurns;
     }
 
     public float getYaw() {
@@ -44,10 +51,11 @@ public class CameraOrbit {
         return yaw;
     }
 
-    public void reset() {
+    public void reset(int savedQuarterTurns) {
         pendingTurns.clear();
-        quarterTurns = 0;
+        quarterTurns = Math.floorMod(savedQuarterTurns, 4);
+        selectedQuarterTurns = quarterTurns;
         turnDirection = 0;
-        yaw = INITIAL_YAW;
+        yaw = INITIAL_YAW + quarterTurns * QUARTER_TURN;
     }
 }
