@@ -31,7 +31,7 @@ public class IsometricCamera {
 
     private static final String KEY_CATEGORY = "key.categories.isometricvues";
     public static final KeyMapping TOGGLE_KEY = new KeyMapping(
-            "key.isometricvues.toggle_view", GLFW.GLFW_KEY_J, KEY_CATEGORY
+            "key.isometricvues.toggle_view", GLFW.GLFW_KEY_GRAVE_ACCENT, KEY_CATEGORY
     );
     public static final KeyMapping ROTATE_LEFT_KEY = new KeyMapping(
             "key.isometricvues.rotate_left", GLFW.GLFW_KEY_LEFT, KEY_CATEGORY

@@ -2,6 +2,19 @@ plugins {
     id 'multiloader-loader'
     id 'fabric-loom'
 }
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Curse Maven'
+                url = uri('https://cursemaven.com')
+            }
+        }
+        filter { includeGroup('curse.maven') }
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
     mappings loom.layered {
@@ -10,6 +23,11 @@ dependencies {
     }
     modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+    //modLocalRuntime 'curse.maven:irisshaders-455508:6213635'
+    //modLocalRuntime 'curse.maven:sodium-394468:6382649'
+    //localRuntime 'org.antlr:antlr4-runtime:4.13.1@jar'
+    //localRuntime 'io.github.douira:glsl-transformer:2.0.1@jar'
+    //localRuntime 'org.anarres:jcpp:1.4.14@jar'
 }
 
 loom {
