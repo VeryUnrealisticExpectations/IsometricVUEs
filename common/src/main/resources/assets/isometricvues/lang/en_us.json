@@ -1,4 +1,11 @@
 {
     "key.categories.isometricvues": "IsometricVUEs",
-    "key.isometricvues.toggle_view": "Toggle Isometric View"
+    "key.isometricvues.toggle_view": "Toggle Isometric View",
+    "key.isometricvues.rotate_left": "Rotate Camera Left",
+    "key.isometricvues.rotate_right": "Rotate Camera Right",
+    "options.isometricvues.title": "IsometricView Config",
+    "options.isometricvues.fov": "Field of View",
+    "options.isometricvues.distance": "Camera Distance",
+    "options.isometricvues.degrees": "%s°",
+    "options.isometricvues.blocks": "%s blocks"
 }

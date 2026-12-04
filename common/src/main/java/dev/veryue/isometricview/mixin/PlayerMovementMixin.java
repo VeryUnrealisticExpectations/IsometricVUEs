@@ -16,7 +16,7 @@ public abstract class PlayerMovementMixin {
     )
     private Vec3 isometricvues$keepSwimmingLevel(Player player) {
         return IsometricCamera.controlsPlayerMovement(player)
-                ? Vec3.directionFromRotation(0.0F, IsometricCamera.YAW)
+                ? IsometricCamera.movementDirection()
                 : player.getLookAngle();
     }
 }

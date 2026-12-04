@@ -48,7 +48,7 @@ public abstract class LocalPlayerMovementMixin {
     )
     private Vec3 isometricvues$useScreenAutoJumpDirection(LocalPlayer player) {
         return IsometricCamera.controlsPlayerMovement(player)
-                ? Vec3.directionFromRotation(0.0F, IsometricCamera.YAW)
+                ? IsometricCamera.movementDirection()
                 : player.getForward();
     }
 }

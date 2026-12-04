@@ -1,8 +1,10 @@
 package dev.veryue.isometricview;
 
 import com.mojang.blaze3d.platform.Window;
+import dev.veryue.isometricview.config.IsometricConfig;
 import java.lang.ref.WeakReference;
 import java.util.Optional;
+import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -29,18 +31,23 @@ import org.lwjgl.glfw.GLFW;
 
 public class IsometricCamera {
 
+    private static final String KEY_CATEGORY = "key.categories.isometricvues";
     public static final KeyMapping TOGGLE_KEY = new KeyMapping(
-            "key.isometricvues.toggle_view", GLFW.GLFW_KEY_J, "key.categories.isometricvues"
+            "key.isometricvues.toggle_view", GLFW.GLFW_KEY_J, KEY_CATEGORY
     );
-    public static final float YAW = 45.0F;
+    public static final KeyMapping ROTATE_LEFT_KEY = new KeyMapping(
+            "key.isometricvues.rotate_left", GLFW.GLFW_KEY_LEFT, KEY_CATEGORY
+    );
+    public static final KeyMapping ROTATE_RIGHT_KEY = new KeyMapping(
+            "key.isometricvues.rotate_right", GLFW.GLFW_KEY_RIGHT, KEY_CATEGORY
+    );
     public static final float PITCH = 45.0F;
-    public static final float DISTANCE = 20.0F;
-    // todo; make configurable later
-    // todo; fov ANd distance and maybe vertical offset
-    public static final double VERTICAL_FOV = 35.0;
     public static final float VERTICAL_OFFSET = 0.18F;
 
+    private static final CameraOrbit ORBIT = new CameraOrbit();
     private static CameraType previousCameraType;
+    private static boolean rotateLeftWasDown;
+    private static boolean rotateRightWasDown;
     private static WeakReference<ClientLevel> renderedLevel = new WeakReference<>(null);
     private static Vec3 renderedCameraPosition;
     private static Matrix4f clipToCameraRelative;
@@ -49,6 +56,18 @@ public class IsometricCamera {
 
     public static boolean isActive() {
         return previousCameraType != null;
+    }
+
+    public static float updateCameraYaw() {
+        return ORBIT.updateYaw(Util.getMillis());
+    }
+
+    public static double verticalFov() {
+        return IsometricConfig.get().fov().get();
+    }
+
+    public static float distance() {
+        return IsometricConfig.get().distance().get();
     }
 
     public static boolean controlsPlayerLook(Minecraft client) {
@@ -69,7 +88,11 @@ public class IsometricCamera {
     }
 
     public static float movementYaw(Entity entity, float yaw) {
-        return controlsPlayerMovement(entity) ? YAW : yaw;
+        return controlsPlayerMovement(entity) ? ORBIT.getYaw() : yaw;
+    }
+
+    public static Vec3 movementDirection() {
+        return Vec3.directionFromRotation(0.0F, ORBIT.getYaw());
     }
 
     public static boolean canSprintInAnyDirection(LocalPlayer player) {
@@ -83,7 +106,7 @@ public class IsometricCamera {
     public static float sprintJumpYaw(Entity entity) {
         if (entity instanceof LocalPlayer player && canSprintInAnyDirection(player)) {
             Vec2 input = player.input.getMoveVector();
-            return YAW - (float)Math.toDegrees(Math.atan2(input.x, input.y));
+            return ORBIT.getYaw() - (float)Math.toDegrees(Math.atan2(input.x, input.y));
         }
 
         return entity.getYRot();
@@ -106,6 +129,7 @@ public class IsometricCamera {
 
     public static void handleInput(Minecraft client) {
         if (client.player == null || client.screen != null || client.getOverlay() != null) {
+            handleRotationInput(false);
             return;
         }
 
@@ -113,12 +137,32 @@ public class IsometricCamera {
         while (TOGGLE_KEY.consumeClick()) {
             toggle(client);
         }
+        handleRotationInput(controlsPlayerLook(client) && client.isWindowActive());
 
         if (wasActive || isActive()) {
             while (client.options.keyTogglePerspective.consumeClick()) {
                 // Discard queued presses before vanilla handles the perspective key this tick.
             }
         }
+    }
+
+    private static void handleRotationInput(boolean canRotate) {
+        if (consumeRotationPress(ROTATE_LEFT_KEY, rotateLeftWasDown) && canRotate) {
+            ORBIT.queueTurn(true);
+        }
+        if (consumeRotationPress(ROTATE_RIGHT_KEY, rotateRightWasDown) && canRotate) {
+            ORBIT.queueTurn(false);
+        }
+        rotateLeftWasDown = ROTATE_LEFT_KEY.isDown();
+        rotateRightWasDown = ROTATE_RIGHT_KEY.isDown();
+    }
+
+    private static boolean consumeRotationPress(KeyMapping key, boolean wasDown) {
+        boolean clicked = key.consumeClick();
+        while (key.consumeClick()) {
+            // Repeats share the same click counter as the initial press.
+        }
+        return clicked && !wasDown;
     }
 
     private static void toggle(Minecraft client) {
@@ -132,6 +176,7 @@ public class IsometricCamera {
             nextCameraType = CameraType.THIRD_PERSON_BACK;
         }
 
+        ORBIT.reset();
         renderedLevel.clear();
         client.options.setCameraType(nextCameraType);
         if (currentCameraType.isFirstPerson() != nextCameraType.isFirstPerson()) {

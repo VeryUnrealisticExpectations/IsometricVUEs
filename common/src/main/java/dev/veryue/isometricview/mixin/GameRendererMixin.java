@@ -36,7 +36,7 @@ public abstract class GameRendererMixin {
     private void isometricvues$setWorldFov(Camera camera, float partialTick, boolean useFovSetting,
                                           CallbackInfoReturnable<Double> callback) {
         if (useFovSetting && !panoramicMode && IsometricCamera.isActive()) {
-            callback.setReturnValue(IsometricCamera.VERTICAL_FOV);
+            callback.setReturnValue(IsometricCamera.verticalFov());
         }
     }
 

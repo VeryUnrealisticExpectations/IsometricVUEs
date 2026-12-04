@@ -9,6 +9,8 @@ public class FabricModIsometricView extends ModIsometricView implements ClientMo
     @Override
     public void onInitializeClient() {
         KeyBindingHelper.registerKeyBinding(IsometricCamera.TOGGLE_KEY);
+        KeyBindingHelper.registerKeyBinding(IsometricCamera.ROTATE_LEFT_KEY);
+        KeyBindingHelper.registerKeyBinding(IsometricCamera.ROTATE_RIGHT_KEY);
         ClientTickEvents.START_CLIENT_TICK.register(IsometricCamera::handleInput);
     }
 }

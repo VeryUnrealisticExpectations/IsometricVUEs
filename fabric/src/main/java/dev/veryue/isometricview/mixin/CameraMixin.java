@@ -17,7 +17,7 @@ public abstract class CameraMixin {
     )
     private void isometricvues$setCameraAngle(Args angles) {
         if (IsometricCamera.isActive()) {
-            angles.setAll(IsometricCamera.YAW, IsometricCamera.PITCH);
+            angles.setAll(IsometricCamera.updateCameraYaw(), IsometricCamera.PITCH);
         }
     }
 
@@ -26,6 +26,6 @@ public abstract class CameraMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F")
     )
     private float isometricvues$setCameraDistance(float distance) {
-        return IsometricCamera.isActive() ? distance * (IsometricCamera.DISTANCE / 4.0F) : distance;
+        return IsometricCamera.isActive() ? distance * (IsometricCamera.distance() / 4.0F) : distance;
     }
 }

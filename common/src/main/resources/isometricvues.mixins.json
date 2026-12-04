@@ -3,7 +3,9 @@
     "package": "dev.veryue.isometricview.mixin",
     "compatibilityLevel": "JAVA_21",
     "client": [
+        "CameraCollisionMixin",
         "ClientLevelMixin",
+        "ControlsScreenMixin",
         "EntityMovementMixin",
         "EntityRendererMixin",
         "GameRendererMixin",
