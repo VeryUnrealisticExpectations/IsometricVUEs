@@ -34,6 +34,8 @@ public abstract class LevelRendererMixin {
 
     @Unique private static final int OUT_OF_REACH_OUTLINE_COLOR = 0xFF0000;
     @Unique private static final int BLOCK_IN_REACH_OUTLINE_COLOR = 0x00FF00;
+    @Unique
+    private static final int OCCLUDED_BLOCK_OUTLINE_COLOR = 0x808080;
     @Unique private static final int ENTITY_IN_REACH_OUTLINE_COLOR = 0xFF8080;
     @Unique private static final float INTERACTION_FACE_ALPHA = 0.08F;
     @Unique private static final double INTERACTION_FACE_OFFSET = 0.002;
@@ -49,12 +51,16 @@ public abstract class LevelRendererMixin {
     @ModifyArgs(
             method = "renderHitOutline",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderShape(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/phys/shapes/VoxelShape;DDDFFFF)V"))
-    private void isometricvues$colorOutlineByReach(Args args) {
+    private void isometricvues$colorBlockOutline(Args args) {
         BlockHitResult target = IsometricCamera.getCursorBlockTarget(minecraft);
         if (target != null) {
             HitResult interactionHit = minecraft.hitResult;
-            boolean reachable = IsometricCamera.isSameBlock(target, interactionHit);
-            int color = reachable ? BLOCK_IN_REACH_OUTLINE_COLOR : OUT_OF_REACH_OUTLINE_COLOR;
+            int color = OUT_OF_REACH_OUTLINE_COLOR;
+            if (IsometricCamera.isCursorBlockOccluded()) {
+                color = OCCLUDED_BLOCK_OUTLINE_COLOR;
+            } else if (IsometricCamera.isSameBlock(target, interactionHit)) {
+                color = BLOCK_IN_REACH_OUTLINE_COLOR;
+            }
             args.set(6, FastColor.ARGB32.red(color) / 255.0F);
             args.set(7, FastColor.ARGB32.green(color) / 255.0F);
             args.set(8, FastColor.ARGB32.blue(color) / 255.0F);
