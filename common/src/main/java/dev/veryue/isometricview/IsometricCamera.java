@@ -10,9 +10,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -25,7 +29,9 @@ import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.ref.WeakReference;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.IntPredicate;
 
 public class IsometricCamera {
 
@@ -47,6 +53,10 @@ public class IsometricCamera {
     private static final CameraOrbit ORBIT = new CameraOrbit();
     private static final CameraZoom ZOOM = new CameraZoom();
     private static CameraType previousCameraType;
+    private static Connection viewConnection;
+    private static ResourceLocation viewDimension;
+    private static int nextRequestId = 1;
+    private static int pendingRequestId;
     private static boolean rotateLeftWasDown;
     private static boolean rotateRightWasDown;
     private static boolean zoomKeyMigrated;
@@ -56,10 +66,69 @@ public class IsometricCamera {
     private static Vec3 renderedCameraPosition;
     private static Matrix4f clipToCameraRelative;
     private static BlockHitResult cursorBlockTarget;
+    private static boolean cursorBlockOccluded;
     private static WeakReference<Entity> cursorEntityTarget = new WeakReference<>(null);
 
     public static boolean isActive() {
         return previousCameraType != null;
+    }
+
+    public static void applyServerView(Minecraft client, Connection connection, CameraViewStatePayload payload) {
+        if (connection != currentConnection(client) || !payload.dimension().equals(currentDimension(client))) {
+            return;
+        }
+        if (payload.requestId() != CameraViewStatePayload.SERVER_UPDATE) {
+            if (payload.requestId() != pendingRequestId || connection != viewConnection
+                    || !payload.dimension().equals(viewDimension)) {
+                return;
+            }
+            if (!payload.enabled()) {
+                client.player.displayClientMessage(Component.translatable("message.isometricvues.dimension_disallowed"), true);
+            }
+        }
+        viewConnection = connection;
+        viewDimension = payload.dimension();
+        pendingRequestId = 0;
+        setActive(client, payload.enabled());
+    }
+
+    public static void updateViewContext(Minecraft client, IntPredicate sendRequest) {
+        Connection connection = currentConnection(client);
+        ResourceLocation dimension = currentDimension(client);
+        if (connection == viewConnection && Objects.equals(dimension, viewDimension)) {
+            return;
+        }
+
+        boolean resume = connection != null && connection == viewConnection && dimension != null
+                && (isActive() || pendingRequestId != 0);
+        setActive(client, false);
+        viewConnection = connection;
+        viewDimension = dimension;
+        pendingRequestId = 0;
+        if (resume) {
+            requestView(client, sendRequest);
+        }
+    }
+
+    private static Connection currentConnection(Minecraft client) {
+        ClientPacketListener listener = client.getConnection();
+        return listener == null ? null : listener.getConnection();
+    }
+
+    private static ResourceLocation currentDimension(Minecraft client) {
+        return client.level == null ? null : client.level.dimension().location();
+    }
+
+    private static void requestView(Minecraft client, IntPredicate sendRequest) {
+        int requestId = nextRequestId++;
+        if (nextRequestId == CameraViewStatePayload.SERVER_UPDATE) {
+            nextRequestId++;
+        }
+        if (sendRequest.test(requestId)) {
+            pendingRequestId = requestId;
+        } else {
+            setActive(client, true);
+        }
     }
 
     public static float updateCamera() {
@@ -166,7 +235,8 @@ public class IsometricCamera {
         return entity.shouldRender(player.getX(), player.getEyeY(), player.getZ());
     }
 
-    public static void handleInput(Minecraft client) {
+    public static void handleInput(Minecraft client, IntPredicate sendRequest) {
+        updateViewContext(client, sendRequest);
         if (!zoomKeyMigrated) {
             IsometricConfig.get().migrateZoomKey(client.options, ZOOM_KEY);
             zoomKeyMigrated = true;
@@ -181,7 +251,11 @@ public class IsometricCamera {
 
         boolean wasActive = isActive();
         while (TOGGLE_KEY.consumeClick()) {
-            toggle(client);
+            if (isActive()) {
+                setActive(client, false);
+            } else if (pendingRequestId == 0) {
+                requestView(client, sendRequest);
+            }
         }
         handleRotationInput(controlsPlayerLook(client) && client.isWindowActive());
 
@@ -216,15 +290,18 @@ public class IsometricCamera {
         return clicked && !wasDown;
     }
 
-    private static void toggle(Minecraft client) {
+    private static void setActive(Minecraft client, boolean enabled) {
+        if (isActive() == enabled) {
+            return;
+        }
         CameraType currentCameraType = client.options.getCameraType();
         CameraType nextCameraType;
-        if (isActive()) {
-            nextCameraType = previousCameraType;
-            previousCameraType = null;
-        } else {
+        if (enabled) {
             previousCameraType = currentCameraType;
             nextCameraType = CameraType.THIRD_PERSON_BACK;
+        } else {
+            nextCameraType = previousCameraType;
+            previousCameraType = null;
         }
 
         ORBIT.reset(IsometricConfig.get().cameraQuarterTurns());
@@ -249,6 +326,7 @@ public class IsometricCamera {
 
     public static HitResult aimAtCursor(Minecraft client, float partialTick) {
         cursorBlockTarget = null;
+        cursorBlockOccluded = false;
         cursorEntityTarget.clear();
         LocalPlayer player = client.player;
         if (player == null || client.level == null || client.level != renderedLevel.get() || client.screen != null
@@ -276,17 +354,29 @@ public class IsometricCamera {
         Vec3 start = renderedCameraPosition.add(near.x, near.y, near.z);
         Vec3 end = renderedCameraPosition.add(far.x, far.y, far.z);
         HitResult target = trace(client.level, player, start, end, partialTick);
+        Vec3 eye = player.getEyePosition(partialTick);
         if (target instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK) {
             cursorBlockTarget = block;
+            BlockHitResult eyeHit = client.level.clip(new ClipContext(
+                    eye, block.getLocation(), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player
+            ));
+            cursorBlockOccluded = eyeHit.getType() == HitResult.Type.BLOCK && !isSameBlock(block, eyeHit);
+            if (cursorBlockOccluded) {
+                return null;
+            }
         } else if (target instanceof EntityHitResult entity) {
             cursorEntityTarget = new WeakReference<>(entity.getEntity());
         }
-        lookAt(player, target.getLocation().subtract(player.getEyePosition(partialTick)));
+        lookAt(player, target.getLocation().subtract(eye));
         return target;
     }
 
     public static BlockHitResult getCursorBlockTarget(Minecraft client) {
         return hasCursorOutlineView(client) ? cursorBlockTarget : null;
+    }
+
+    public static boolean isCursorBlockOccluded() {
+        return cursorBlockOccluded;
     }
 
     public static boolean isCursorEntity(Minecraft client, Entity entity) {

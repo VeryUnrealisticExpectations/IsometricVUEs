@@ -4,6 +4,7 @@
     "key.isometricvues.rotate_left": "Rotate Camera Left",
     "key.isometricvues.rotate_right": "Rotate Camera Right",
     "key.isometricvues.zoom": "Hold to Zoom with Scroll",
+  "message.isometricvues.dimension_disallowed": "The server has disabled isometric view in this dimension.",
     "options.isometricvues.title": "IsometricView Config",
     "options.isometricvues.fov": "Field of View",
     "options.isometricvues.distance": "Camera Distance",
