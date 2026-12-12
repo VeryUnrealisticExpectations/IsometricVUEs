@@ -1,8 +1,8 @@
 package dev.veryue.isometricview;
 
 import com.mojang.blaze3d.platform.Window;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.veryue.isometricview.config.IsometricConfig;
-import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -11,20 +11,20 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.player.Input;
+import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.*;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
@@ -35,7 +35,9 @@ import java.util.function.IntPredicate;
 
 public class IsometricCamera {
 
-    private static final String KEY_CATEGORY = "key.categories.isometricvues";
+    public static final KeyMapping.Category KEY_CATEGORY = new KeyMapping.Category(
+            Identifier.fromNamespaceAndPath("isometricvues", "camera")
+    );
     public static final KeyMapping TOGGLE_KEY = new KeyMapping(
             "key.isometricvues.toggle_view", GLFW.GLFW_KEY_GRAVE_ACCENT, KEY_CATEGORY
     );
@@ -54,7 +56,7 @@ public class IsometricCamera {
     private static final CameraZoom ZOOM = new CameraZoom();
     private static CameraType previousCameraType;
     private static Connection viewConnection;
-    private static ResourceLocation viewDimension;
+    private static Identifier viewDimension;
     private static int nextRequestId = 1;
     private static int pendingRequestId;
     private static boolean rotateLeftWasDown;
@@ -83,7 +85,7 @@ public class IsometricCamera {
                 return;
             }
             if (!payload.enabled()) {
-                client.player.displayClientMessage(Component.translatable("message.isometricvues.dimension_disallowed"), true);
+                client.player.sendOverlayMessage(Component.translatable("message.isometricvues.dimension_disallowed"));
             }
         }
         viewConnection = connection;
@@ -94,7 +96,7 @@ public class IsometricCamera {
 
     public static void updateViewContext(Minecraft client, IntPredicate sendRequest) {
         Connection connection = currentConnection(client);
-        ResourceLocation dimension = currentDimension(client);
+        Identifier dimension = currentDimension(client);
         if (connection == viewConnection && Objects.equals(dimension, viewDimension)) {
             return;
         }
@@ -115,8 +117,8 @@ public class IsometricCamera {
         return listener == null ? null : listener.getConnection();
     }
 
-    private static ResourceLocation currentDimension(Minecraft client) {
-        return client.level == null ? null : client.level.dimension().location();
+    private static Identifier currentDimension(Minecraft client) {
+        return client.level == null ? null : client.level.dimension().identifier();
     }
 
     private static void requestView(Minecraft client, IntPredicate sendRequest) {
@@ -149,7 +151,7 @@ public class IsometricCamera {
         screenZoomPending = true;
     }
 
-    public static double verticalFov() {
+    public static float verticalFov() {
         return IsometricConfig.get().fov().get();
     }
 
@@ -170,7 +172,7 @@ public class IsometricCamera {
     public static boolean scrollZoom(Minecraft client, double amount) {
         if (!controlsPlayerLook(client) || !client.isWindowActive() || client.screen != null
                 || client.getOverlay() != null || amount == 0.0 || !Double.isFinite(amount)
-                || !(ZOOM_KEY.isDown() || (ZOOM_KEY.isDefault() && Screen.hasShiftDown()))) {
+                || !(ZOOM_KEY.isDown() || (ZOOM_KEY.isDefault() && client.hasShiftDown()))) {
             return false;
         }
 
@@ -184,11 +186,11 @@ public class IsometricCamera {
 
     public static Vec3 getSoundListenerPosition(Minecraft client, Camera camera) {
         LocalPlayer player = client.player;
-        if (controlsPlayerLook(client) && camera.getEntity() == player && !client.gameRenderer.isPanoramicMode()) {
-            return player.getEyePosition(camera.getPartialTickTime());
+        if (controlsPlayerLook(client) && camera.entity() == player && !camera.isPanoramicMode()) {
+            return player.getEyePosition(camera.getCameraEntityPartialTicks(client.getDeltaTracker()));
         }
 
-        return camera.getPosition();
+        return camera.position();
     }
 
     public static boolean controlsPlayerMovement(Entity entity) {
@@ -207,8 +209,9 @@ public class IsometricCamera {
         return controlsPlayerMovement(player) && !player.isPassenger();
     }
 
-    public static float sprintImpulse(Input input) {
-        return Math.max(Math.abs(input.leftImpulse), Math.abs(input.forwardImpulse));
+    public static float sprintImpulse(ClientInput input) {
+        Vec2 move = input.getMoveVector();
+        return Math.max(Math.abs(move.x), Math.abs(move.y));
     }
 
     public static float sprintJumpYaw(Entity entity) {
@@ -315,13 +318,14 @@ public class IsometricCamera {
         client.levelRenderer.needsUpdate();
     }
 
-    public static void captureView(ClientLevel level, Camera camera, Matrix4fc view, Matrix4fc projection) {
+    public static void captureView(ClientLevel level, Camera camera) {
         // Input ticks reuse the world projection currently visible to the player.
         if (renderedLevel.get() != level) {
             renderedLevel = new WeakReference<>(level);
         }
-        renderedCameraPosition = camera.getPosition();
-        clipToCameraRelative = new Matrix4f(projection).mul(view).invert();
+        renderedCameraPosition = camera.position();
+        clipToCameraRelative = camera.getViewRotationProjectionMatrix(new Matrix4f())
+                .translateLocal(0.0F, VERTICAL_OFFSET, 0.0F).invert();
     }
 
     public static HitResult aimAtCursor(Minecraft client, float partialTick) {
@@ -345,7 +349,8 @@ public class IsometricCamera {
 
         float cursorX = (float)(2.0 * x / width - 1.0);
         float cursorY = (float)(1.0 - 2.0 * y / height);
-        Vector3f near = clipToCameraRelative.transformProject(cursorX, cursorY, -1.0F, new Vector3f());
+        float nearDepth = RenderSystem.getDevice().isZZeroToOne() ? 0.0F : -1.0F;
+        Vector3f near = clipToCameraRelative.transformProject(cursorX, cursorY, nearDepth, new Vector3f());
         Vector3f far = clipToCameraRelative.transformProject(cursorX, cursorY, 1.0F, new Vector3f());
         if (!near.isFinite() || !far.isFinite()) {
             return null;
@@ -385,7 +390,7 @@ public class IsometricCamera {
     }
 
     private static boolean hasCursorOutlineView(Minecraft client) {
-        return controlsPlayerLook(client) && renderedLevel.get() == client.level && !client.gameRenderer.isPanoramicMode();
+        return controlsPlayerLook(client) && renderedLevel.get() == client.level && !client.gameRenderer.getMainCamera().isPanoramicMode();
     }
 
     public static boolean isSameBlock(BlockHitResult block, HitResult hit) {

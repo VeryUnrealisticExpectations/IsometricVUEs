@@ -3,17 +3,20 @@ package dev.veryue.isometricview.mixin;
 import dev.veryue.isometricview.IsometricCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.SectionPos;
-import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Camera.class)
@@ -24,11 +27,44 @@ public abstract class CameraCollisionMixin {
     @Unique private static final float DISTANCE_STEP = 0.5F;
     @Unique private float isometricvues$shoulderOffset;
 
-    @Shadow private BlockGetter level;
+    @Shadow
+    private Level level;
 
-    @Shadow public abstract Vec3 getPosition();
-    @Shadow public abstract Vector3f getLookVector();
-    @Shadow public abstract Vector3f getLeftVector();
+    @Shadow
+    public abstract Vec3 position();
+
+    @Shadow
+    public abstract Vector3fc forwardVector();
+
+    @Shadow
+    public abstract Vector3fc leftVector();
+
+    @Shadow
+    public abstract boolean isPanoramicMode();
+
+    @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+    private void isometricvues$setWorldFov(CallbackInfoReturnable<Float> callback) {
+        if (IsometricCamera.isActive() && !isPanoramicMode()) {
+            callback.setReturnValue(IsometricCamera.verticalFov());
+        }
+    }
+
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void isometricvues$shiftWorldFraming(CameraRenderState state, float partialTick, CallbackInfo callback) {
+        isometricvues$shiftProjection(state.projectionMatrix);
+    }
+
+    @Inject(method = "createProjectionMatrixForCulling", at = @At("RETURN"))
+    private void isometricvues$shiftFrustum(CallbackInfoReturnable<Matrix4f> callback) {
+        isometricvues$shiftProjection(callback.getReturnValue());
+    }
+
+    @Unique
+    private void isometricvues$shiftProjection(Matrix4f projection) {
+        if (IsometricCamera.isActive() && !isPanoramicMode()) {
+            projection.m21(projection.m21() - IsometricCamera.VERTICAL_OFFSET);
+        }
+    }
 
     @Inject(method = "getMaxZoom", at = @At("HEAD"), cancellable = true)
     private void isometricvues$keepDetachedDistance(float distance, CallbackInfoReturnable<Float> callback) {
@@ -37,10 +73,10 @@ public abstract class CameraCollisionMixin {
             return;
         }
 
-        Vec3 anchor = getPosition();
-        Vec3 backwards = new Vec3(getLookVector()).reverse();
+        Vec3 anchor = position();
+        Vec3 backwards = new Vec3(forwardVector()).reverse();
         float shoulderOffset = IsometricCamera.shoulderOffset();
-        Vec3 right = shoulderOffset > 0.0F ? new Vec3(getLeftVector()).scale(-shoulderOffset) : Vec3.ZERO;
+        Vec3 right = shoulderOffset > 0.0F ? new Vec3(leftVector()).scale(-shoulderOffset) : Vec3.ZERO;
         // Only the viewpoint needs clearance. Terrain between it and the player shouldn't change the framing.
         for (float candidate = distance; candidate <= distance + MAX_EXTRA_DISTANCE; candidate += DISTANCE_STEP) {
             Vec3 viewpoint = anchor.add(backwards.scale(candidate));
@@ -57,7 +93,7 @@ public abstract class CameraCollisionMixin {
     }
 
     @ModifyArg(
-            method = "setup",
+            method = "alignWithEntity",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;move(FFF)V", ordinal = 0),
             index = 2
     )

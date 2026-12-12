@@ -14,7 +14,7 @@ public abstract class SoundEngineMixin {
 
     @Redirect(
             method = "updateSource",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getPosition()Lnet/minecraft/world/phys/Vec3;"))
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;position()Lnet/minecraft/world/phys/Vec3;"))
     private Vec3 isometricvues$positionSoundListener(Camera camera) {
         return IsometricCamera.getSoundListenerPosition(Minecraft.getInstance(), camera);
     }

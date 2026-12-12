@@ -7,12 +7,13 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.logging.LogUtils;
 import dev.veryue.isometricview.config.ServerCameraConfig;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 
@@ -29,20 +30,20 @@ public class CameraPolicyCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, ServerCameraConfig config,
                                 ServerCameraController camera) {
         dispatcher.register(literal("isometricvues")
-                .requires(source -> source.hasPermission(4))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(literal("view").then(argument("players", EntityArgument.players())
                         .then(argument("enabled", BoolArgumentType.bool())
                                 .executes(context -> setView(context, camera)))))
                 .then(literal("disabled")
-                        .then(literal("add").then(argument("dimension", ResourceLocationArgument.id())
+                        .then(literal("add").then(argument("dimension", IdentifierArgument.id())
                                 .suggests((context, builder) -> {
-                                    List<ResourceLocation> disallowed = config.disallowedDimensions();
+                                    List<Identifier> disallowed = config.disallowedDimensions();
                                     return SharedSuggestionProvider.suggestResource(context.getSource().levels().stream()
-                                            .map(ResourceKey::location)
+                                            .map(ResourceKey::identifier)
                                             .filter(dimension -> !disallowed.contains(dimension)), builder);
                                 })
                                 .executes(context -> update(context, config, camera, true))))
-                        .then(literal("remove").then(argument("dimension", ResourceLocationArgument.id())
+                        .then(literal("remove").then(argument("dimension", IdentifierArgument.id())
                                 .suggests((context, builder) ->
                                         SharedSuggestionProvider.suggestResource(config.disallowedDimensions(), builder))
                                 .executes(context -> update(context, config, camera, false))))));
@@ -51,8 +52,8 @@ public class CameraPolicyCommands {
     private static int update(CommandContext<CommandSourceStack> context, ServerCameraConfig config,
                               ServerCameraController camera, boolean disallow) {
         CommandSourceStack source = context.getSource();
-        ResourceLocation dimension = ResourceLocationArgument.getId(context, "dimension");
-        List<ResourceLocation> dimensions = new ArrayList<>(config.disallowedDimensions());
+        Identifier dimension = IdentifierArgument.getId(context, "dimension");
+        List<Identifier> dimensions = new ArrayList<>(config.disallowedDimensions());
         if (dimensions.contains(dimension) == disallow) {
             source.sendFailure(Component.literal("Isometric camera is already "
                     + (disallow ? "disallowed" : "allowed") + " in " + dimension + "."));

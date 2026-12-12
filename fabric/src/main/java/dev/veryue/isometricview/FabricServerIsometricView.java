@@ -17,8 +17,8 @@ public class FabricServerIsometricView implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        PayloadTypeRegistry.playC2S().register(CameraViewRequestPayload.TYPE, CameraViewRequestPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(CameraViewStatePayload.TYPE, CameraViewStatePayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CameraViewRequestPayload.TYPE, CameraViewRequestPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(CameraViewStatePayload.TYPE, CameraViewStatePayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(CameraViewRequestPayload.TYPE, (payload, context) ->
                 camera.handleRequest(context.player(), payload));
         ServerLifecycleEvents.SERVER_STARTING.register(server -> config.load());

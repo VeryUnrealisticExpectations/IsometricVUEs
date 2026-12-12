@@ -25,7 +25,7 @@ public abstract class MouseHandlerMixin {
 
     @ModifyArg(
             method = "grabMouse",
-            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/InputConstants;grabOrReleaseMouse(JIDD)V"),
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/InputConstants;grabOrReleaseMouse(Lcom/mojang/blaze3d/platform/Window;IDD)V"),
             index = 1)
     private int isometricvues$cursorModeOnGrab(int mode) {
         isometricvues$freeCursor = IsometricCamera.isActive();
@@ -45,7 +45,7 @@ public abstract class MouseHandlerMixin {
         accumulatedDY = 0.0;
         ignoreFirstMove = true;
         int mode = freeCursor ? GLFW.GLFW_CURSOR_NORMAL : GLFW.GLFW_CURSOR_DISABLED;
-        GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR, mode);
+        GLFW.glfwSetInputMode(minecraft.getWindow().handle(), GLFW.GLFW_CURSOR, mode);
     }
 
     @Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
@@ -58,7 +58,7 @@ public abstract class MouseHandlerMixin {
     // Intercept before vanilla accumulates fractional scrolls for the hotbar.
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void isometricvues$zoomCamera(long window, double horizontal, double vertical, CallbackInfo callback) {
-        if (window == minecraft.getWindow().getWindow() && IsometricCamera.scrollZoom(minecraft, vertical)) {
+        if (window == minecraft.getWindow().handle() && IsometricCamera.scrollZoom(minecraft, vertical)) {
             callback.cancel();
         }
     }

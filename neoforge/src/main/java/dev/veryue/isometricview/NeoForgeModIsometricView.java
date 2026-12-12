@@ -27,7 +27,7 @@ public class NeoForgeModIsometricView extends ModIsometricView {
         modBus.addListener(this::registerPayloads);
         modBus.addListener(this::reloadConfig);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (FMLEnvironment.getDist() == Dist.CLIENT) {
             NeoForgeClientCamera.registerEvents(modBus);
         }
     }
@@ -36,8 +36,7 @@ public class NeoForgeModIsometricView extends ModIsometricView {
         event.registrar("1").optional()
                 .playToServer(CameraViewRequestPayload.TYPE, CameraViewRequestPayload.CODEC,
                         (payload, context) -> camera.handleRequest((ServerPlayer) context.player(), payload))
-                .playToClient(CameraViewStatePayload.TYPE, CameraViewStatePayload.CODEC,
-                        (payload, context) -> NeoForgeClientCamera.applyServerView(payload, context));
+                .playToClient(CameraViewStatePayload.TYPE, CameraViewStatePayload.CODEC);
     }
 
     private void registerCommands(RegisterCommandsEvent event) {

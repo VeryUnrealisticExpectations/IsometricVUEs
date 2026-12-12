@@ -18,7 +18,7 @@ public abstract class ClientLevelMixin {
 
     @Redirect(
             method = "playSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZJ)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getPosition()Lnet/minecraft/world/phys/Vec3;"))
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;position()Lnet/minecraft/world/phys/Vec3;"))
     private Vec3 isometricvues$measureSoundTravelFromListener(Camera camera) {
         return IsometricCamera.getSoundListenerPosition(minecraft, camera);
     }

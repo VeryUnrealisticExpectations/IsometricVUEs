@@ -3,7 +3,7 @@ package dev.veryue.isometricview.config;
 import com.google.gson.*;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -13,11 +13,11 @@ import java.util.List;
 
 public class FabricServerCameraConfig implements ServerCameraConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Codec<List<ResourceLocation>> CODEC =
-            ResourceLocation.CODEC.listOf().fieldOf(DISALLOWED_DIMENSIONS_KEY).codec();
+    private static final Codec<List<Identifier>> CODEC =
+            Identifier.CODEC.listOf().fieldOf(DISALLOWED_DIMENSIONS_KEY).codec();
 
     private final Path file;
-    private volatile List<ResourceLocation> dimensions = List.of();
+    private volatile List<Identifier> dimensions = List.of();
 
     public FabricServerCameraConfig(Path file) {
         this.file = file;
@@ -37,12 +37,12 @@ public class FabricServerCameraConfig implements ServerCameraConfig {
     }
 
     @Override
-    public List<ResourceLocation> disallowedDimensions() {
+    public List<Identifier> disallowedDimensions() {
         return dimensions;
     }
 
     @Override
-    public void saveDisallowedDimensions(List<ResourceLocation> dimensions) throws IOException {
+    public void saveDisallowedDimensions(List<Identifier> dimensions) throws IOException {
         JsonElement json = CODEC.encodeStart(JsonOps.INSTANCE, dimensions).getOrThrow();
         Files.createDirectories(file.getParent());
         Path temporaryFile = Files.createTempFile(file.getParent(), "isometricvues-server-", ".tmp");

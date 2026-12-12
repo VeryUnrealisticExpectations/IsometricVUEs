@@ -69,7 +69,7 @@ public class IsometricConfig {
                         ? Component.translatable("options.isometricvues.zoom_auto")
                         : Component.translatable("options.isometricvues.blocks", value)),
                 new OptionInstance.IntRange(0, ZOOM_DISTANCE_RANGE.maxInclusive() - 1)
-                        .xmap(step -> step == 0 ? 0 : step + 1, blocks -> blocks == 0 ? 0 : blocks - 1),
+                        .xmap(step -> step == 0 ? 0 : step + 1, blocks -> blocks == 0 ? 0 : blocks - 1, true),
                 savedZoomDistance == 1 ? 2 : savedZoomDistance,
                 value -> markChanged()
         );
@@ -136,7 +136,8 @@ public class IsometricConfig {
             try {
                 InputConstants.Key key = InputConstants.getKey(legacyZoomKey);
                 if (!key.equals(mapping.getDefaultKey())) {
-                    options.setKey(mapping, key);
+                    mapping.setKey(key);
+                    options.save();
                     KeyMapping.resetMapping();
                 }
             } catch (IllegalArgumentException exception) {

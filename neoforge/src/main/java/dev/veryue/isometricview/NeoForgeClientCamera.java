@@ -5,15 +5,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.*;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 public class NeoForgeClientCamera {
     static void registerEvents(IEventBus modBus) {
         modBus.addListener(NeoForgeClientCamera::registerKeyMappings);
+        modBus.addListener((RegisterClientPayloadHandlersEvent event) ->
+                event.register(CameraViewStatePayload.TYPE, NeoForgeClientCamera::applyServerView));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre event) ->
                 IsometricCamera.handleInput(Minecraft.getInstance(), NeoForgeClientCamera::requestView));
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.Clone event) ->
@@ -25,7 +28,7 @@ public class NeoForgeClientCamera {
         NeoForge.EVENT_BUS.addListener(NeoForgeClientCamera::setCameraDistance);
     }
 
-    static void applyServerView(CameraViewStatePayload payload, IPayloadContext context) {
+    private static void applyServerView(CameraViewStatePayload payload, IPayloadContext context) {
         IsometricCamera.applyServerView(Minecraft.getInstance(), context.connection(), payload);
     }
 
@@ -34,11 +37,12 @@ public class NeoForgeClientCamera {
         if (listener == null || !NetworkRegistry.hasChannel(listener, CameraViewRequestPayload.TYPE.id())) {
             return false;
         }
-        PacketDistributor.sendToServer(new CameraViewRequestPayload(requestId));
+        ClientPacketDistributor.sendToServer(new CameraViewRequestPayload(requestId));
         return true;
     }
 
     private static void registerKeyMappings(RegisterKeyMappingsEvent event) {
+        event.registerCategory(IsometricCamera.KEY_CATEGORY);
         event.register(IsometricCamera.TOGGLE_KEY);
         event.register(IsometricCamera.ROTATE_LEFT_KEY);
         event.register(IsometricCamera.ROTATE_RIGHT_KEY);

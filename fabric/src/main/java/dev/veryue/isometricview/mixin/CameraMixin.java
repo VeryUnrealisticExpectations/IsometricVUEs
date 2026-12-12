@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 public abstract class CameraMixin {
 
     @ModifyArgs(
-            method = "setup",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V", ordinal = 0)
+            method = "alignWithEntity",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V")
     )
     private void isometricvues$setCameraAngle(Args angles) {
         if (IsometricCamera.isActive()) {
@@ -22,7 +22,7 @@ public abstract class CameraMixin {
     }
 
     @ModifyArg(
-            method = "setup",
+            method = "alignWithEntity",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F")
     )
     private float isometricvues$setCameraDistance(float distance) {

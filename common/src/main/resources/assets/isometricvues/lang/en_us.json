@@ -1,5 +1,5 @@
 {
-    "key.categories.isometricvues": "IsometricVUEs",
+  "key.category.isometricvues.camera": "IsometricVUEs",
     "key.isometricvues.toggle_view": "Toggle Isometric View",
     "key.isometricvues.rotate_left": "Rotate Camera Left",
     "key.isometricvues.rotate_right": "Rotate Camera Right",
